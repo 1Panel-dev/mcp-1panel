@@ -195,8 +195,8 @@ Linux arm64 主机下载 `mcp-1panel-linux-arm64`，并将命令中的文件名�
 | 级别 | 当前版本的工具 |
 | --- | --- |
 | `readonly` | 15 个查询、列表和状态工具 |
-| `readwrite` | 18 个工具，增加网站、证书和数据库创建 |
-| `full` | 全部 20 个工具，再增加 MySQL 和 OpenResty 安装 |
+| `readwrite` | 19 个工具，增加网站和数据库创建、证书签发与绑定 |
+| `full` | 全部 21 个工具，再增加 MySQL 和 OpenResty 安装 |
 
 | 工具 | 最低级别 | 用途 |
 | --- | --- | --- |
@@ -217,12 +217,25 @@ Linux arm64 主机下载 `mcp-1panel-linux-arm64`，并将命令中的文件名�
 | `get_mysql_status` | `readonly` | 固定 MySQL 状态计数器 |
 | `create_website` | `readwrite` | 创建静态或反向代理网站 |
 | `create_ssl` | `readwrite` | 提交证书申请 |
+| `bind_ssl` | `readwrite` | 使用已有证书为静态网站启用 HTTPS |
 | `create_database` | `readwrite` | 创建本地 MySQL 数据库 |
 | `install_mysql` | `full` | 提交 MySQL 安装 |
 | `install_openresty` | `full` | 提交 OpenResty 安装 |
 
 独立模式的 `get_installed_app` 可能触发面板内部状态缓存刷新。`readonly` 限制业务工具权限，
 不保证查询过程完全不更新内部缓存。托管模式读取已记录的应用状态。
+
+### 为静态网站绑定证书
+
+调用 `bind_ssl` 时，传入同一节点上的网站 ID（`website_id`）和证书 ID（`ssl_id`）。
+托管模式下，须单独为访问凭据授权 `bind_ssl`。
+
+- 网站须为运行中的顶级静态网站，域名须为具体的 ASCII 或 Punycode 域名。证书须已就绪、在有效期内并覆盖网站的所有域名。校验时会忽略证书中额外的 IP 地址。
+- 网站已绑定同一证书时返回 `already_bound`，不会重复写入。预检查发现已绑定其他证书时，会拒绝替换。
+- 首次启用 HTTPS 前，工具会检查面板能否返回 HSTS 和 HTTP/3 配置。1Panel v2.0.0 至 v2.0.9 缺少 `hstsIncludeSubDomains` 字段，工具会在写入前停止。
+
+首次启用时会保存整组 HTTPS 配置，开启 HTTP 跳转 HTTPS，使用 TLS 1.2 和 1.3 及面板默认密码套件，关闭 HSTS 和 HTTP/3。
+返回 `applied` 表示回读的配置与预期一致。工具不会验证网站实际提供的 TLS 证书，也无法阻止通过面板或 API 并发修改配置。
 
 ## 节点选择与写入结果
 

@@ -234,8 +234,8 @@ the grants on each credential.
 | Level | Tools in this version |
 | --- | --- |
 | `readonly` | 15 query, list and status tools |
-| `readwrite` | 18 tools, adding website, certificate and database creation |
-| `full` | All 20, adding MySQL and OpenResty installation |
+| `readwrite` | 19 tools, adding website and database creation, certificate issuance and binding |
+| `full` | All 21, adding MySQL and OpenResty installation |
 
 | Tool | Minimum level | Purpose |
 | --- | --- | --- |
@@ -256,6 +256,7 @@ the grants on each credential.
 | `get_mysql_status` | `readonly` | Fixed MySQL status counters |
 | `create_website` | `readwrite` | Create a static or proxy website |
 | `create_ssl` | `readwrite` | Submit certificate issuance |
+| `bind_ssl` | `readwrite` | Enable HTTPS on a static website with an existing certificate |
 | `create_database` | `readwrite` | Create a local MySQL database |
 | `install_mysql` | `full` | Submit MySQL installation |
 | `install_openresty` | `full` | Submit OpenResty installation |
@@ -263,6 +264,25 @@ the grants on each credential.
 In independent mode, `get_installed_app` may refresh the panel's status cache.
 Its query classification therefore does not imply an operation without server-side
 writes. Managed mode reads the recorded state.
+
+### Bind a certificate to a static website
+
+Call `bind_ssl` with the `website_id` and `ssl_id` from the same node.
+In managed mode, grant the credential explicit access to `bind_ssl`.
+
+- The website must be a running, top-level static site with concrete ASCII or
+  Punycode DNS names. The certificate must be ready, within its validity period
+  and cover every site domain. Additional IP addresses on the certificate are ignored.
+- If the site already uses this certificate, the tool returns `already_bound`
+  without writing. It refuses to replace a different certificate found during preflight.
+- Before enabling HTTPS, the tool checks that the panel can report the HSTS and HTTP/3 settings.
+  1Panel v2.0.0 through v2.0.9 omit `hstsIncludeSubDomains`. On these versions, the tool
+  stops before making changes.
+
+First-time setup saves the full HTTPS configuration with HTTP-to-HTTPS redirection,
+TLS 1.2 and 1.3, the panel's default ciphers, and HSTS and HTTP/3 disabled.
+`applied` means the saved settings matched on readback. The tool does not verify
+the certificate served over TLS or prevent concurrent edits in the panel or API.
 
 ## Nodes and write outcomes
 
