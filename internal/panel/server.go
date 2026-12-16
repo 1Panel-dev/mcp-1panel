@@ -33,6 +33,7 @@ const (
 
 type Config struct {
 	ListenAddress string
+	Bridge        bool
 	PanelSocket   string
 	Version       string
 }
@@ -42,17 +43,20 @@ type VersionInfo struct {
 	AdapterVersion  string `json:"adapterVersion"`
 	ContractVersion int    `json:"contractVersion"`
 	Protocol        string `json:"protocol"`
+	PanelBridge     bool   `json:"panelBridge,omitempty"`
 }
 
 func Info(version string) VersionInfo {
-	return VersionInfo{Status: "ok", AdapterVersion: version, ContractVersion: ContractVersion, Protocol: "streamable-http"}
+	return VersionInfo{
+		Status: "ok", AdapterVersion: version, ContractVersion: ContractVersion,
+		Protocol: "streamable-http", PanelBridge: true,
+	}
 }
 
-// Run serves the panel integration on loopback; the public Core entrance owns
-// TLS and reverse proxying. No API key or caller credential is accepted here as
-// a startup setting.
+// Run serves the managed adapter. Core owns the public endpoint and TLS.
+// Only the explicit Docker bridge configuration may use a wildcard listener.
 func Run(ctx context.Context, cfg Config) error {
-	if err := validateListen(cfg.ListenAddress); err != nil {
+	if err := cfg.validateListen(); err != nil {
 		return err
 	}
 	client, err := NewUnixClient(cfg.PanelSocket)
@@ -89,7 +93,17 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 }
 
-func validateListen(address string) error {
+func (cfg Config) validateListen() error {
+	if !cfg.Bridge {
+		return validateLoopback(cfg.ListenAddress)
+	}
+	if cfg.ListenAddress != "0.0.0.0:8000" {
+		return errors.New("panel bridge requires --listen=0.0.0.0:8000")
+	}
+	return nil
+}
+
+func validateLoopback(address string) error {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return errors.New("panel listen address must be an explicit loopback IP and port")
