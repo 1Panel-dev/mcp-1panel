@@ -338,6 +338,7 @@ func main() {
 		mode              string
 		listenAddress     string
 		panelSocket       string
+		panelBridge       bool
 		keyID             string
 		showVersion       bool
 		showCatalog       bool
@@ -354,7 +355,8 @@ func main() {
 		tlsHostsRaw       string
 	)
 	flag.StringVar(&mode, "mode", "legacy", "Startup mode: legacy (independent v2 API Key) or panel (managed Core bridge)")
-	flag.StringVar(&listenAddress, "listen", "127.0.0.1:18081", "Managed adapter loopback listen address")
+	flag.StringVar(&listenAddress, "listen", "127.0.0.1:18081", "Managed adapter listen address")
+	flag.BoolVar(&panelBridge, "panel-bridge", false, "Use the managed container listener at 0.0.0.0:8000")
 	flag.StringVar(&panelSocket, "panel-socket", "/etc/1panel/mcp-runtime/core.sock", "Managed Core runtime Unix socket")
 	flag.StringVar(&keyID, "key-id", "", "1Panel API Key ID (or PANEL_KEY_ID)")
 	flag.BoolVar(&showVersion, "version", false, "Print adapter version and contract as JSON")
@@ -376,6 +378,9 @@ func main() {
 	if mode != "legacy" && mode != "panel" {
 		configurationError("mode must be legacy or panel")
 	}
+	if panelBridge && mode != "panel" {
+		configurationError("--panel-bridge requires --mode=panel")
+	}
 	if showVersion {
 		printJSON(panel.Info(Version))
 		return
@@ -396,9 +401,11 @@ func main() {
 
 	if mode == "panel" {
 		if host != "" || accessToken != "" || keyID != "" || mcpToken != "" || allowedOriginsRaw != "" || allowInsecureHTTP || allowRemoteHTTP || accessLevelRaw != "" || tlsDir != "" || tlsHostsRaw != "" || transport != "stdio" || addr != "http://127.0.0.1:8000" {
-			configurationError("panel mode accepts only managed listen and socket settings")
+			configurationError("panel mode accepts only managed network and socket settings")
 		}
-		err := panel.Run(ctx, panel.Config{ListenAddress: listenAddress, PanelSocket: panelSocket, Version: Version})
+		err := panel.Run(ctx, panel.Config{
+			ListenAddress: listenAddress, PanelSocket: panelSocket, Version: Version, Bridge: panelBridge,
+		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "managed adapter error: %v\n", err)
 			os.Exit(1)
