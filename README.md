@@ -2,122 +2,98 @@
 
 [English](README.md) | [简体中文](docs/README.zh-Hans.md)
 
-An MCP server for 1Panel v2, with 21 shared tools for nodes, system status,
-websites, certificates, applications and MySQL. Independent mode uses the
-official Go MCP SDK; managed mode integrates with 1Panel's authorization and audit.
+1Panel MCP Server lets AI clients check server status and manage websites,
+certificates, applications and MySQL databases through MCP.
 
 ## Choose a mode
 
-| Mode | Connection and authorization | Deployment |
+The 1Panel App Store can open either an application form or MCP Management.
+Use the row that matches where you completed the installation.
+
+| How you installed | Client endpoint | Client credential |
 | --- | --- | --- |
-| Independent: `--mode=legacy` (default) | Configured API Key calls existing public `/api/v2` APIs; panel permissions apply to every request | stdio or Streamable HTTP, as a binary or Docker container |
-| Managed: `--mode=panel` | Dedicated MCP credential; Core checks the owner's current permissions, node/tool grants and policy | Docker on the primary node, installed from **AI → MCP Management → 1Panel MCP** |
+| Independent service via the App Store form or the Docker Compose example below | `http://SERVER_IP:HOST_PORT/`, default port `16082` | **MCP Client Token** (`MCP_AUTH_TOKEN`) set during installation |
+| Managed service via MCP Management | Full **Connection URL** from the credential's **Connection details**, e.g. `https://panel.example.com/mcp` | That credential's **Token** |
+| Local binary launched by the client | [stdio](#stdio), no URL | 1Panel API Key in the local process environment |
 
-Independent mode requires an enabled public API and compatible APIs/DTOs for the
-selected tools on your installed 1Panel v2 release. It needs no managed MCP
-installation. Managed mode requires matching Core, primary/child Agents and frontend.
-See [managed deployment](docs/panel-integration.md#docker-deployment).
-
-| Credential | Purpose |
-| --- | --- |
-| `PANEL_ACCESS_TOKEN` / `--token` | 1Panel API Key used by independent mode for outgoing panel requests |
-| `MCP_AUTH_TOKEN` / `--mcp-token` | Separate pre-shared Bearer used by clients connecting to independent Streamable HTTP |
-| Token created in the panel's MCP page | Dedicated managed credential with explicit node/tool grants; clients use the panel's HTTPS `/mcp` endpoint |
-
-The independent HTTP token permits use of the configured API Key; it does not
-create another panel identity. The two modes' MCP credentials are not interchangeable.
-
-## Install
-
-### Source
-
-Use Go **1.27.3**. The v2 source branch is `dev-v2`:
-
-```sh
-git clone --branch dev-v2 https://github.com/1Panel-dev/mcp-1panel.git
-cd mcp-1panel
-go mod download
-make build
-./build/mcp-1panel --version
-```
-
-`make build` creates a host-platform binary at `build/mcp-1panel`.
-To cross-build Linux, use `make build_linux GOARCH=amd64` or `GOARCH=arm64`;
-`make build_linux_all` builds all seven architectures: 386, amd64, arm64, armv7, s390x, ppc64le and riscv64.
-Linux builds require a locally available toolchain and cached dependencies;
-outputs are `build/mcp-1panel-linux-{arch}`.
-
-### Release binary
-
-Choose an explicitly published v2 release from [Releases](https://github.com/1Panel-dev/mcp-1panel/releases)
-compatible with your installed panel's public APIs. Download the matching architecture
-and `SHA256SUMS`, verify the checksum, then run, for example on Linux amd64:
-
-```sh
-chmod +x ./mcp-1panel-linux-amd64
-./mcp-1panel-linux-amd64 --version
-```
-
-Use that binary's absolute path in the client configuration below.
-
-For maintainers, publishing a GitHub Release triggers tests, builds all seven Linux binaries,
-uploads them with `SHA256SUMS` to that release, and pushes the multi-platform Docker image.
-Ordinary commits, tag pushes and saved drafts do not trigger this workflow. The release tag
-provides the version; prereleases and tags containing `-` do not update Docker `latest`.
-
-### Docker
-
-The image defaults to independent stdio mode. Local Make targets use `fbhy/mcp-server`
-by default. To build and export a fixed version locally:
-
-```sh
-make docker_build VERSION=v2.0.0-rc1 DOCKER_PLATFORM=linux/amd64
-make docker_save VERSION=v2.0.0-rc1 DOCKER_PLATFORM=linux/amd64
-# Transfer to a matching Linux host, then import:
-docker load -i build/mcp-1panel-linux-amd64-v2.0.0-rc1.tar
-```
-
-Start Docker Desktop and sign in to Docker Hub with an account that can push to
-`fbhy/mcp-server`. Then build and push `linux/amd64` and `linux/arm64`:
-
-```sh
-make docker_push VERSION=v2.0.0-rc1
-```
-
-`docker_push` automatically creates or reuses a multi-platform builder, uses Docker's
-saved credentials, and publishes only the specified version tag. Override the repository
-or platform list as needed:
-
-```sh
-make docker_push VERSION=v2.0.0-rc1 DOCKER_IMAGE=fbhy/mcp-server DOCKER_PLATFORMS=linux/amd64
-```
-
-`DOCKER_BUILDER` selects the reusable builder (default: `mcp-1panel-builder`).
-For other environments, see [Docker's multi-platform setup](https://docs.docker.com/build/building/multi-platform/).
-`docker_build` and `docker_save` use the singular `DOCKER_PLATFORM` and do not publish.
-Use `fbhy/mcp-server` in client configurations when running these locally built images.
-
-Choose your own fixed version; the example tag is not a publication claim.
-The official repository is `1panel/mcp-server`. Docker builds support
-`linux/386`, `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/s390x`, `linux/ppc64le` and
-`linux/riscv64`. For managed installation, use the panel's installation dialog and
-[container contract](docs/panel-integration.md#container-and-socket-contract).
+An independent HTTP service uses `PANEL_HOST` and `PANEL_ACCESS_TOKEN` to call
+the 1Panel API. **The client only needs the MCP URL and the MCP Client Token.**
+Keep the panel API Key on the server and generate a separate client token.
 
 ## Connect a client
 
+### Streamable HTTP
+
+Add a server in your MCP client and select **Streamable HTTP**. Choose the
+URL and token for your installation.
+
+- **Independent service** — The App Store template and Compose example use
+  the root path `/`. Use the **MCP HTTP Port** you published on the host.
+  Port `8000` is internal to the container. If you changed `--addr` or use a
+  reverse proxy, use the full URL exposed to the client.
+- **Managed service** — Open **AI → MCP Management → 1Panel MCP Access**.
+  Select **Connection details** on the credential's row and copy its URL
+  and token. Preserve the full path, including `/mcp` when present.
+  Replace any `<MCP_TOKEN>` placeholder with the actual token.
+
+Set the `Authorization` header to `Bearer YOUR_MCP_TOKEN`. Replace
+`YOUR_MCP_TOKEN` with the actual token and keep one space after `Bearer`.
+Use HTTPS for public access.
+
+This [WorkBuddy](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Connector)
+custom connector example connects to an independent service on a trusted
+network. Replace the URL and token. Other clients may use a different
+configuration format.
+
+```json
+{
+  "mcpServers": {
+    "1panel-mcp": {
+      "type": "streamableHttp",
+      "url": "http://192.168.1.100:16082/",
+      "headers": {
+        "Authorization": "Bearer YOUR_MCP_TOKEN"
+      }
+    }
+  }
+}
+```
+
+If you have other servers, add only the `1panel-mcp` entry to your existing
+`mcpServers` object.
+
+### Verify the connection
+
+Try this read-only request in a new conversation. For managed mode, grant
+the credential access to the primary node and `get_system_info` first.
+
+> Call `get_system_info` from 1Panel MCP to report the primary node's operating system, kernel version and architecture. Make no changes.
+
+Check that the tool call succeeds and returns system information. For CPU and
+memory usage, call `get_dashboard_info`.
+
+| Symptom | What to check |
+| --- | --- |
+| Connection timed out or refused | Verify that the client can reach the server IP and published port. `0.0.0.0` is a listen address and `127.0.0.1` refers to the client's machine. |
+| HTTP `404` while connecting | Check the exact path and trailing slash. The independent template uses `/`. Do not append `/mcp`. |
+| HTTP `401` while connecting | Check the `Authorization` header, the space after `Bearer` and whether the token belongs to this service. |
+| Tools appear but calls fail | For independent mode, check container access to the panel, API availability and API Key permissions. For managed mode, check credential status, node access and tool grants. |
+
 ### stdio
 
-Let the MCP client start the binary; use its absolute path and replace placeholders:
+Use this option only when the client launches the [Linux binary](#download-from-releases) locally.
+Skip it if you already connected to a remote service.
+Replace the executable path, panel URL and API Key in this example.
 
 ```json
 {
   "mcpServers": {
     "mcp-1panel": {
-      "command": "/absolute/path/to/mcp-1panel",
+      "command": "/absolute/path/to/mcp-1panel-linux-amd64",
       "args": ["--mode=legacy", "--transport=stdio", "--access-level=readonly"],
       "env": {
-        "PANEL_HOST": "https://panel.example",
-        "PANEL_ACCESS_TOKEN": "<1Panel API Key>",
+        "PANEL_HOST": "https://panel.example.com",
+        "PANEL_ACCESS_TOKEN": "YOUR_PANEL_API_KEY",
         "MCP_LANGUAGE": "en"
       }
     }
@@ -125,58 +101,140 @@ Let the MCP client start the binary; use its absolute path and replace placehold
 }
 ```
 
-stdio does not listen on a port. When client-managed, no separate server process
-is needed. To use Docker instead, the client must launch this command with the
-same environment variables; the panel URL must be reachable from the container:
+The process uses standard input and output. It needs no listening port or `MCP_AUTH_TOKEN`.
 
-```sh
-docker run -i --rm -e PANEL_HOST -e PANEL_ACCESS_TOKEN \
-  1panel/mcp-server:v2.0.0-rc1 \
-  --mode=legacy --transport=stdio --access-level=readonly
+## Install
+
+### Independent installation from the App Store
+
+Find **1Panel MCP** in the App Store and select **Install**. If MCP Management
+opens, follow the [managed installation](#managed-installation) steps.
+
+For independent mode, enable the panel API and make sure
+the panel supports the `/api/v2` endpoints for your tools.
+
+| Field | What to enter |
+| --- | --- |
+| MCP HTTP Port | An available host port, default `16082`. Clients use this port. |
+| 1Panel Service URL | The panel URL reachable from the container, e.g. `https://panel.example.com:9999`. Include the scheme and omit the login and API paths. |
+| 1Panel API Key | A panel API Key with only the permissions you need. Clients of this instance share its identity. |
+| MCP Client Token | A separate strong random token. We recommend at least 32 characters. Save this value for client authentication. |
+
+Once installed, [connect your client](#connect-a-client) using the host address,
+MCP HTTP Port and MCP Client Token.
+
+### Managed installation
+
+Open **AI → MCP Management → 1Panel MCP Access** to install the managed
+service.
+
+1. Select an application version, confirm the local listening port and install.
+   The primary node manages the service. Clients use the panel's connection URL.
+2. Once the service is running, select **Create credential**. Choose the allowed
+   nodes and tools and save the token. Each client can have its own credential.
+3. [Connect and verify the client](#connect-a-client).
+
+Managed mode requires compatible versions of Core, the primary and child Agents,
+and the frontend. Core checks the owner's current permissions and the credential's
+grants and records calls for auditing.
+
+### Docker
+
+Use Docker Compose to run an independent Streamable HTTP service. Enable the
+panel API and place both files below in the same directory.
+
+**1. Configure `.env`**
+
+```dotenv
+MCP_IMAGE=1panel/mcp-server:v2.0.1
+PANEL_HOST=https://panel.example.com
+PANEL_ACCESS_TOKEN=
+MCP_AUTH_TOKEN=
 ```
 
-Use an image you built/imported or an actually published tag. Container `localhost`
-is not the Docker host.
+- `MCP_IMAGE` selects a fixed [official image](https://hub.docker.com/r/1panel/mcp-server) tag compatible with your panel and host architecture. This example uses `v2.0.1`.
+- `PANEL_HOST` is the panel URL reachable from the container. Include the scheme and port, and omit the login and API paths. Use HTTPS with certificate verification in production.
+- `PANEL_ACCESS_TOKEN` is the 1Panel API Key the MCP service uses to call the panel.
+- `MCP_AUTH_TOKEN` is a strong random token you generate for MCP clients. Keep it separate from the panel API Key.
 
-### HTTPS / Streamable HTTP
+Restrict access to `.env` and keep it out of version control. To change the host
+port, add a line such as `MCP_PORT=16083` to `.env`.
 
-Start the server before connecting. This example uses the source-built binary,
-a persistent local CA, and an independent MCP Bearer:
+**2. Save `docker-compose.yml`**
 
-```sh
-export PANEL_HOST='https://panel.example'
-export PANEL_ACCESS_TOKEN='<1Panel API Key>'
-export MCP_AUTH_TOKEN='<separate strong random token>'
-./build/mcp-1panel \
-  --mode=legacy --transport=streamable-http \
-  --addr=https://0.0.0.0:8000/mcp --allow-remote-http \
-  --tls-hosts=mcp.example.com --tls-dir=./build/tls \
-  --access-level=readonly
+```yaml
+services:
+  mcp-1panel:
+    image: "${MCP_IMAGE:?}"
+    restart: unless-stopped
+    ports:
+      - "${MCP_PORT:-16082}:8000"
+    environment:
+      PANEL_HOST: "${PANEL_HOST:?}"
+      PANEL_ACCESS_TOKEN: "${PANEL_ACCESS_TOKEN:?}"
+      MCP_AUTH_TOKEN: "${MCP_AUTH_TOKEN:?}"
+      PANEL_KEY_ID: "${PANEL_KEY_ID:-}"
+      MCP_ACCESS_LEVEL: "${MCP_ACCESS_LEVEL:-readonly}"
+      MCP_LANGUAGE: "${MCP_LANGUAGE:-zh-CN}"
+    command:
+      - --mode=legacy
+      - --transport=streamable-http
+      - --addr=http://0.0.0.0:8000
+      - --allow-remote-http
+      - "--allowed-origins=${MCP_ALLOWED_ORIGINS:-}"
 ```
 
-Replace the domain, configure DNS and allow the required port. Configure a
-Streamable HTTP client with `https://mcp.example.com:8000/mcp` and the header
-`Authorization: Bearer <MCP_AUTH_TOKEN>`. Verify the CA fingerprint printed at
-startup and trust `build/tls/ca.crt` in the client. Keep the CA/private keys for
-reuse; share only the CA certificate. Do not disable certificate verification.
+**3. Check the configuration and start the service**
 
-Non-loopback listening requires HTTPS, authentication and `--allow-remote-http`.
-If the client sends `Origin`, allow its exact value with
-`--allowed-origins=https://client.example.com`. Same-host clients can instead use
-`--addr=http://127.0.0.1:8000/mcp` without TLS flags; the Bearer is still required.
-This is pre-shared authentication, not an MCP OAuth flow.
+All four variables are required. Compose reports the name of a missing or empty variable.
+The service enables only [read-only tools](#access-levels-and-tools) by default.
+
+```sh
+docker compose config --quiet
+docker compose pull
+docker compose up -d
+```
+
+Follow the [Streamable HTTP instructions](#streamable-http) to connect your
+client. On a trusted network, the default URL is `http://SERVER_IP:16082/`.
+
+The default `16082:8000` mapping publishes HTTP on all host interfaces.
+HTTP sends tokens and tool data in clear text. For public access, use an HTTPS
+reverse proxy with a valid certificate and restrict direct access to the upstream HTTP port.
+
+### Download from Releases
+
+Select a release from
+[GitHub Releases](https://github.com/1Panel-dev/mcp-1panel/releases) that is
+compatible with the installed panel's public APIs. Download the Linux binary for
+the target architecture and `SHA256SUMS` from the same release. Running a release
+binary does not require Go.
+
+Release assets are standalone executables and do not need extraction. For example,
+on Linux amd64, place `mcp-1panel-linux-amd64` and `SHA256SUMS` in the same directory and run the following commands.
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+chmod +x ./mcp-1panel-linux-amd64
+./mcp-1panel-linux-amd64 --version
+```
+
+For Linux arm64, download `mcp-1panel-linux-arm64` and use that filename instead.
+Use the binary's absolute path in the client configuration. For macOS or Windows,
+use the [Docker deployment](#docker).
 
 ## Access levels and tools
 
-Independent mode defaults to `readonly`. `--access-level` / `MCP_ACCESS_LEVEL`
-controls both listing and execution, including direct calls to hidden tools.
-It restricts the configured Key and cannot add panel permissions. Managed mode
-uses Core grants instead of this option.
+In independent mode, `--access-level` or `MCP_ACCESS_LEVEL` controls tool
+visibility and execution. The binary and the Compose example above default
+to `readonly`. The independent App Store template sets `full`. The panel API
+Key still limits which operations can succeed. In managed mode, Core enforces
+the grants on each credential.
 
-| Level | Tools |
+| Level | Tools in this version |
 | --- | --- |
 | `readonly` | 15 query, list and status tools |
-| `readwrite` | 19 tools, adding website, certificate and database creation and safe certificate binding |
+| `readwrite` | 19 tools, adding website and database creation, certificate issuance and binding |
 | `full` | All 21, adding MySQL and OpenResty installation |
 
 | Tool | Minimum level | Purpose |
@@ -198,46 +256,54 @@ uses Core grants instead of this option.
 | `get_mysql_status` | `readonly` | Fixed MySQL status counters |
 | `create_website` | `readwrite` | Create a static or proxy website |
 | `create_ssl` | `readwrite` | Submit certificate issuance |
-| `bind_ssl` | `readwrite` | Bind an existing ready certificate to a static website |
+| `bind_ssl` | `readwrite` | Enable HTTPS on a static website with an existing certificate |
 | `create_database` | `readwrite` | Create a local MySQL database |
 | `install_mysql` | `full` | Submit MySQL installation |
 | `install_openresty` | `full` | Submit OpenResty installation |
 
-`get_installed_app` may refresh the panel's status cache in independent mode;
-its query classification does not promise zero server writes. Managed mode reads recorded state.
+In independent mode, `get_installed_app` may refresh the panel's status cache.
+Its query classification therefore does not imply an operation without server-side
+writes. Managed mode reads the recorded state.
+
+### Bind a certificate to a static website
+
+Call `bind_ssl` with the `website_id` and `ssl_id` from the same node.
+In managed mode, grant the credential explicit access to `bind_ssl`.
+
+- The website must be a running, top-level static site with concrete ASCII or
+  Punycode DNS names. The certificate must be ready, within its validity period
+  and cover every site domain. Additional IP addresses on the certificate are ignored.
+- If the site already uses this certificate, the tool returns `already_bound`
+  without writing. It refuses to replace a different certificate found during preflight.
+- Before enabling HTTPS, the tool checks that the panel can report the HSTS and HTTP/3 settings.
+  1Panel v2.0.0 through v2.0.9 omit `hstsIncludeSubDomains`. On these versions, the tool
+  stops before making changes.
+
+First-time setup saves the full HTTPS configuration with HTTP-to-HTTPS redirection,
+TLS 1.2 and 1.3, the panel's default ciphers, and HSTS and HTTP/3 disabled.
+`applied` means the saved settings matched on readback. The tool does not verify
+the certificate served over TLS or prevent concurrent edits in the panel or API.
 
 ## Nodes and write outcomes
 
-The 20 business tools accept optional `nodeId`, defaulting to `"local"`. Call
-`list_nodes` with `{}` for child IDs such as `"7"`, then pass the ID to a business
-tool. Names and IPs are not node selectors. Independent mode resolves ID to current
-name per call and routes through `CurrentNode`; local calls need no discovery.
-Managed mode uses stable-ID routing and rechecks grants on each API step.
-Neither mode falls back to the primary node. See [node authorization](docs/panel-integration.md#node-selection-and-authorization).
+All tools except `list_nodes` accept an optional `nodeId`, which defaults to `"local"`.
+Use `list_nodes` with `{}` to obtain permitted child-node IDs, such as `"7"`, and
+pass the selected ID to subsequent tool calls. Node names and IP addresses are not
+valid selectors. Independent mode resolves the ID against the current node list
+for each call. Local calls do not require node discovery. Managed mode routes by
+stable ID and rechecks authorization at each API step. Neither mode falls back to
+the primary node when the selected node is unavailable or unauthorized.
 
-`bind_ssl` requires explicit `website_id` and `ssl_id` on the selected node. It reads
-website, domain, HTTPS and certificate metadata, then uses the original
-`POST /websites/:id/https` with `enable:true` and `type:"existed"`. It supports running,
-top-level static sites with concrete ASCII/punycode DNS names and checks ready certificate
-metadata, validity dates and domain coverage before writing. A different certificate
-already recorded on the website is refused during this precheck.
-First-time HTTPS uses HTTP-to-HTTPS redirection, TLS 1.3/1.2, the panel's default ciphers,
-HSTS off and HTTP/3 off. This is a complete HTTPS save with an explicit policy;
-custom settings on an unbound site are not guaranteed to be preserved by its metadata API.
-`applied` means the POST succeeded and HTTPS readback matched the certificate association,
-redirect/protocol settings and disabled HSTS/HTTP3. `already_bound` means the same
-certificate was already recorded and no POST was sent. Neither status verifies served TLS material or guarantees isolation from concurrent
-panel/API changes. Failed or uncertain writes are not retried or compensated automatically.
-Managed credentials need an explicit grant for this tool. Updating its API policy requires
-refreshing and explicitly saving its managed authorization; the other tools' policies are
-unchanged. No binding-specific Agent extension is required.
+After a managed tool policy update, refresh the tool catalog and review any
+grants that require confirmation.
 
-Certificate issuance and app installation return `requestStatus:accepted`, which
-means submitted, not completed. A submitted write followed by a network/read
-failure, HTTP/business 5xx or an invalid success response has an **unknown outcome**.
-Check the actual resource or task in 1Panel before any manual retry; never automatically
-repeat the write. Disconnecting or revoking credentials does not roll back accepted work.
-See [tool inputs and constraints](docs/panel-integration.md#offline-manifest-and-twenty-shared-tools).
+Certificate issuance and application installation return `requestStatus:accepted`
+when the request has been submitted. This does not confirm completion. A submitted
+write followed by a network or read failure, an HTTP or business 5xx error, or an
+invalid success response has an **unknown outcome**. Verify the resource or task
+state in 1Panel before any manual retry. Never automatically repeat a write with
+an unknown outcome. Disconnecting or revoking credentials does not roll back
+accepted work.
 
 ## Configuration reference
 
@@ -245,23 +311,23 @@ Command-line values take precedence over their environment counterparts.
 
 | Option | Environment / default |
 | --- | --- |
-| `--mode` | `legacy` or `panel`; default `legacy` |
+| `--mode` | `legacy` or `panel`, default `legacy` |
 | `--host`, `--token` | `PANEL_HOST`, `PANEL_ACCESS_TOKEN` |
 | `--key-id` | Optional `PANEL_KEY_ID` for panels with multiple API Keys |
 | `--transport` | `stdio` (default) or `streamable-http` |
-| `--addr` | Default `http://127.0.0.1:8000`; include `/mcp` when desired |
+| `--addr` | Default `http://127.0.0.1:8000`. The request path must match the configured path exactly. |
 | `--mcp-token` | `MCP_AUTH_TOKEN`, required for independent HTTP authentication |
-| `--access-level` | `MCP_ACCESS_LEVEL`; default `readonly` |
-| `--tls-dir`, `--tls-hosts` | Persistent CA/certificate directory and comma-separated certificate SANs |
+| `--access-level` | `MCP_ACCESS_LEVEL`, default `readonly` |
+| `--tls-dir`, `--tls-hosts` | For HTTPS served directly by MCP. Omit when a reverse proxy terminates TLS. |
 | `--allowed-origins` | Comma-separated exact Origin allowlist |
-| `--allow-remote-http` | Permit authenticated HTTPS on non-loopback addresses |
+| `--allow-remote-http` | Permit authenticated HTTP or HTTPS on non-loopback addresses |
 | `--allow-insecure-http` | Unauthenticated loopback transport for local development only |
-| Error language | `MCP_LANGUAGE=zh-CN` or `en`; HTTP `Accept-Language` takes priority |
+| Error language | `MCP_LANGUAGE=zh-CN` or `en`. HTTP `Accept-Language` takes priority. Tool identifiers and result fields remain unchanged |
 
 `--version` and `--catalog` print metadata offline. The panel manages `--listen`
-and `--panel-socket`; `--healthcheck` checks managed adapter/Core readiness.
+and `--panel-socket`. Adapters advertising `panelBridge` also accept
+`--mode=panel --panel-bridge --listen=0.0.0.0:8000` on the Docker bridge.
+The Agent publishes the configured port on host loopback. Older Agents keep
+their loopback listener on the host network. For an in-container readiness
+check on the bridge, use `--healthcheck --listen=127.0.0.1:8000`.
 Metadata and tool listing alone do not validate API connectivity or business operations.
-
-## Documentation and validation
-
-- [Integration, authorization and managed deployment](docs/panel-integration.md)

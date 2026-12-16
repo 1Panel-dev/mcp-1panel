@@ -12,7 +12,7 @@ import (
 // CheckHealth is a credential-free container probe. The adapter's /healthz
 // includes the Core bridge, so a live process alone is not considered ready.
 func CheckHealth(ctx context.Context, address string) error {
-	if err := validateListen(address); err != nil {
+	if err := validateLoopback(address); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)

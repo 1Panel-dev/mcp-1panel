@@ -14,6 +14,8 @@ const (
 	DatabaseExistsHint = "1Panel reports that the database or its panel record already exists."
 )
 
+const BindingHTTPSFieldsMissing = "The panel did not report all HSTS and HTTP/3 settings. No changes were made. Update 1Panel before binding the certificate."
+
 var businessHintPatterns = map[string][]*regexp.Regexp{
 	WebsiteDomainHint: {
 		regexp.MustCompile(`^The domain name is already used by the website \[[^\[\]\r\n]{1,253}\]$`),
@@ -109,6 +111,7 @@ func SafeExecutionError(failure *ExecutionError) (*ExecutionError, bool) {
 }
 
 var localMessageCodes = map[string]string{
+	BindingHTTPSFieldsMissing:                                   "MCP_SCHEMA_MISMATCH",
 	NodeAbnormalMessage:                                         "MCP_EXECUTION_FAILED",
 	MySQLStoppedMessage:                                         "MCP_EXECUTION_FAILED",
 	MySQLConnectionFailedMessage:                                "MCP_EXECUTION_FAILED",

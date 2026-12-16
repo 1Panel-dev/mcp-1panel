@@ -210,11 +210,8 @@ func validateHTTPListenAddr(scheme, listenAddr string, security httpSecurityConf
 	if !security.AllowRemote {
 		return fmt.Errorf("HTTP transport refuses non-loopback listen address %q without -allow-remote-http", listenAddr)
 	}
-	if scheme != "https" {
-		return fmt.Errorf("HTTP transport refuses non-loopback listen address %q without HTTPS", listenAddr)
-	}
 	if security.AllowInsecure || security.Token == "" {
-		return errors.New("remote HTTPS transport requires MCP authentication")
+		return fmt.Errorf("remote %s transport requires MCP authentication", strings.ToUpper(scheme))
 	}
 	return nil
 }
@@ -341,6 +338,7 @@ func main() {
 		mode              string
 		listenAddress     string
 		panelSocket       string
+		panelBridge       bool
 		keyID             string
 		showVersion       bool
 		showCatalog       bool
@@ -357,7 +355,8 @@ func main() {
 		tlsHostsRaw       string
 	)
 	flag.StringVar(&mode, "mode", "legacy", "Startup mode: legacy (independent v2 API Key) or panel (managed Core bridge)")
-	flag.StringVar(&listenAddress, "listen", "127.0.0.1:18081", "Managed adapter loopback listen address")
+	flag.StringVar(&listenAddress, "listen", "127.0.0.1:18081", "Managed adapter listen address")
+	flag.BoolVar(&panelBridge, "panel-bridge", false, "Use the managed container listener at 0.0.0.0:8000")
 	flag.StringVar(&panelSocket, "panel-socket", "/etc/1panel/mcp-runtime/core.sock", "Managed Core runtime Unix socket")
 	flag.StringVar(&keyID, "key-id", "", "1Panel API Key ID (or PANEL_KEY_ID)")
 	flag.BoolVar(&showVersion, "version", false, "Print adapter version and contract as JSON")
@@ -370,7 +369,7 @@ func main() {
 	flag.StringVar(&mcpToken, "mcp-token", "", "Pre-shared Bearer token for streamable-http transport")
 	flag.StringVar(&allowedOriginsRaw, "allowed-origins", "", "Comma-separated HTTP Origin allowlist for HTTP transports")
 	flag.BoolVar(&allowInsecureHTTP, "allow-insecure-http", false, "Allow unauthenticated HTTP transports; only use for local development")
-	flag.BoolVar(&allowRemoteHTTP, "allow-remote-http", false, "Allow HTTPS transports to listen on non-loopback addresses")
+	flag.BoolVar(&allowRemoteHTTP, "allow-remote-http", false, "Allow authenticated HTTP(S) transports to listen on non-loopback addresses")
 	flag.StringVar(&accessLevelRaw, "access-level", "", "MCP tool access level: readonly, readwrite, or full")
 	flag.StringVar(&tlsDir, "tls-dir", "", "Directory for the MCP local CA and server certificate")
 	flag.StringVar(&tlsHostsRaw, "tls-hosts", "", "Comma-separated DNS names and IP addresses for the MCP server certificate")
@@ -378,6 +377,9 @@ func main() {
 
 	if mode != "legacy" && mode != "panel" {
 		configurationError("mode must be legacy or panel")
+	}
+	if panelBridge && mode != "panel" {
+		configurationError("--panel-bridge requires --mode=panel")
 	}
 	if showVersion {
 		printJSON(panel.Info(Version))
@@ -399,9 +401,11 @@ func main() {
 
 	if mode == "panel" {
 		if host != "" || accessToken != "" || keyID != "" || mcpToken != "" || allowedOriginsRaw != "" || allowInsecureHTTP || allowRemoteHTTP || accessLevelRaw != "" || tlsDir != "" || tlsHostsRaw != "" || transport != "stdio" || addr != "http://127.0.0.1:8000" {
-			configurationError("panel mode accepts only managed listen and socket settings")
+			configurationError("panel mode accepts only managed network and socket settings")
 		}
-		err := panel.Run(ctx, panel.Config{ListenAddress: listenAddress, PanelSocket: panelSocket, Version: Version})
+		err := panel.Run(ctx, panel.Config{
+			ListenAddress: listenAddress, PanelSocket: panelSocket, Version: Version, Bridge: panelBridge,
+		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "managed adapter error: %v\n", err)
 			os.Exit(1)

@@ -26,6 +26,10 @@ type bindingHTTPS struct {
 	HTTP3                 *bool    `json:"http3"`
 }
 
+func (s bindingHTTPS) hasPolicyFlags() bool {
+	return s.HSTS != nil && s.HSTSIncludeSubDomains != nil && s.HTTP3 != nil
+}
+
 type bindingResult struct {
 	WebsiteID    int    `json:"websiteId"`
 	WebsiteSSLID int    `json:"websiteSSLId"`
@@ -82,6 +86,11 @@ func bindSSL(ctx context.Context, transport shared.APITransport, args map[string
 	if *state.Enable != (site.Protocol == "HTTPS") || *state.SSL.ID != int(*site.WebsiteSSLID) {
 		return nil, shared.Unavailable("The website or certificate is not ready for binding")
 	}
+	// A disabled site may have no TLS policy yet. Check that the API reports
+	// the flags needed to verify a new binding before making any change.
+	if !*state.Enable && !state.hasPolicyFlags() {
+		return nil, shared.ContractError(shared.BindingHTTPSFieldsMissing)
+	}
 	data, err = shared.QueryAPI(ctx, transport, http.MethodGet, fmt.Sprintf("/websites/ssl/%d", sslID), nil)
 	if err != nil {
 		return nil, err
@@ -116,8 +125,7 @@ func bindSSL(ctx context.Context, transport shared.APITransport, args map[string
 	state, err = readBindingHTTPS(ctx, transport, endpoint)
 	if err != nil || !*state.Enable || *state.SSL.ID != sslID || state.HTTPConfig != "HTTPToHTTPS" ||
 		len(state.SSLProtocol) != 2 || !slices.Contains(state.SSLProtocol, "TLSv1.2") || !slices.Contains(state.SSLProtocol, "TLSv1.3") ||
-		state.HSTS == nil || state.HSTSIncludeSubDomains == nil || state.HTTP3 == nil ||
-		*state.HSTS || *state.HSTSIncludeSubDomains || *state.HTTP3 {
+		!state.hasPolicyFlags() || *state.HSTS || *state.HSTSIncludeSubDomains || *state.HTTP3 {
 		return nil, shared.UnknownWriteResult()
 	}
 	result.Status = "applied"
@@ -148,10 +156,12 @@ func bindingCertificate(certificate shared.SSLMetadata, domains []websiteDomainM
 	names := append([]string{certificate.PrimaryDomain}, strings.Split(certificate.Domains, ",")...)
 	metadata := x509.Certificate{}
 	for _, name := range names {
-		name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
-		if name == "" {
+		// 1Panel lists DNS and IP SANs together. Only DNS names cover site domains.
+		name = strings.TrimSpace(name)
+		if name == "" || net.ParseIP(name) != nil {
 			continue
 		}
+		name = strings.ToLower(strings.TrimSuffix(name, "."))
 		if !bindingDNSName(name, true) {
 			return false
 		}

@@ -72,6 +72,7 @@ var chineseMessages = map[string]string{
 	"Website domain result exceeds the supported limit":   "网站域名查询结果超过支持的数量限制",
 	"Invalid website domain result":                       "网站域名查询结果无效",
 	"Invalid website HTTPS result":                        "网站 HTTPS 查询结果无效",
+	shared.BindingHTTPSFieldsMissing:                      "面板未返回完整的 HSTS 和 HTTP/3 配置，未修改网站。请升级 1Panel 后再绑定证书。",
 	"Invalid OpenResty installation result":               "OpenResty 安装状态查询结果无效",
 	"OpenResty is not installed on the selected node":     "所选节点未安装 OpenResty",
 	"Invalid OpenResty HTTP port":                         "OpenResty 的 HTTP 端口无效",
